@@ -190,47 +190,76 @@ func hashFile(file *os.File) (digest string, size int64, err error) {
 }
 
 func verifyBackup(dir string, want metadata) error {
+	digest, err := verifyArchive(dir, want, nil)
+	if err == nil && digest != want.SHA256 {
+		return errBackupConflict
+	}
+	return err
+}
+
+func verifyArchive(dir string, want metadata, consume func(*os.File, os.FileInfo) (string, int64, error)) (string, error) {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
-		return errBackupInvalid
+		return "", errBackupInvalid
 	}
 	folder, err := os.Open(dir)
 	if err != nil {
-		return errBackupInvalid
+		return "", errBackupInvalid
 	}
+	opened, statErr := folder.Stat()
 	entries, err := folder.ReadDir(3)
 	folder.Close()
-	if err != nil || len(entries) != 2 {
-		return errBackupInvalid
+	if statErr != nil || !sameDirState(info, opened) || err != nil || len(entries) != 2 {
+		return "", errBackupInvalid
 	}
-	stored, err := readBackupMetadata(filepath.Join(dir, metadataName))
+	metaPath := filepath.Join(dir, metadataName)
+	metaInfo, err := os.Lstat(metaPath)
+	if err != nil || !metaInfo.Mode().IsRegular() || !os.SameFile(metaInfo, metaInfo) {
+		return "", errBackupInvalid
+	}
+	stored, err := readBackupMetadata(metaPath)
 	if err != nil {
-		return err
+		return "", err
+	}
+	want.SHA256 = stored.SHA256
+	if stored != want {
+		return "", errBackupInvalid
 	}
 	file, before, err := openBackupEntry(filepath.Join(dir, executableName()))
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer file.Close()
-	if runtime.GOOS != "windows" && (before.Mode().Perm()&0o111 == 0 || before.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0) {
-		return errBackupInvalid
+	if before.Size() == 0 || (runtime.GOOS != "windows" && (before.Mode().Perm()&0o111 == 0 || before.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0)) {
+		return "", errBackupInvalid
 	}
-	digest, size, err := hashFile(file)
-	if err != nil || size != before.Size() || !backupEntryUnchanged(file, before) {
-		return errBackupInvalid
+	if consume == nil {
+		consume = func(file *os.File, _ os.FileInfo) (string, int64, error) {
+			digest, size, err := hashFile(file)
+			if err != nil {
+				err = errBackupInvalid
+			}
+			return digest, size, err
+		}
 	}
-	expected := want
-	expected.SHA256 = digest
-	if stored != expected {
-		return errBackupInvalid
+	digest, size, err := consume(file, before)
+	if err != nil {
+		return "", err
 	}
-	if after, err := os.Lstat(dir); err != nil || !after.IsDir() || !os.SameFile(info, after) {
-		return errBackupInvalid
+	if size != before.Size() || digest != stored.SHA256 || !backupEntryUnchanged(file, before) {
+		return "", errBackupInvalid
 	}
-	if digest != want.SHA256 {
-		return errBackupConflict
+	if after, err := os.Lstat(metaPath); err != nil || !sameFileState(metaInfo, after) {
+		return "", errBackupInvalid
 	}
-	return nil
+	if after, err := os.Lstat(dir); err != nil || !sameDirState(info, after) {
+		return "", errBackupInvalid
+	}
+	return digest, nil
+}
+
+func sameDirState(expected, actual os.FileInfo) bool {
+	return actual.IsDir() && os.SameFile(expected, actual) && expected.ModTime().Equal(actual.ModTime())
 }
 
 func readBackupMetadata(path string) (metadata, error) {
@@ -246,8 +275,29 @@ func readBackupMetadata(path string) (metadata, error) {
 		return stored, errBackupInvalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&stored); err != nil {
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return stored, errBackupInvalid
+	}
+	fields := map[string]*string{
+		"version": &stored.Version, "goos": &stored.GOOS, "goarch": &stored.GOARCH,
+		"sha256": &stored.SHA256, "origin": &stored.Origin,
+	}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		dest := fields[key]
+		if err != nil || !ok || dest == nil {
+			return stored, errBackupInvalid
+		}
+		token, err = decoder.Token()
+		value, ok := token.(string)
+		if err != nil || !ok {
+			return stored, errBackupInvalid
+		}
+		*dest = value
+		delete(fields, key)
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') || len(fields) != 0 {
 		return stored, errBackupInvalid
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -258,7 +308,7 @@ func readBackupMetadata(path string) (metadata, error) {
 
 func openBackupEntry(path string) (*os.File, os.FileInfo, error) {
 	before, err := os.Lstat(path)
-	if err != nil || !before.Mode().IsRegular() {
+	if err != nil || !before.Mode().IsRegular() || !os.SameFile(before, before) {
 		return nil, nil, errBackupInvalid
 	}
 	file, err := openBackupFile(path)

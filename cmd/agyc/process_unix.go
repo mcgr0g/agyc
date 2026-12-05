@@ -17,7 +17,7 @@ func isExecutable(_ string, info os.FileInfo) bool {
 	return info.Mode().Perm()&0111 != 0
 }
 
-func startAndWait(cmd *exec.Cmd, log io.Writer) error {
+func startAndWait(cmd *exec.Cmd, log io.Writer, afterStart func()) error {
 	// В отдельной группе ребёнок получает Ctrl+C от терминала ровно один
 	// раз; SIGINT/SIGTERM, адресованные agyc, передаём явно.
 	attr := &syscall.SysProcAttr{Setpgid: true}
@@ -38,6 +38,7 @@ func startAndWait(cmd *exec.Cmd, log io.Writer) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	afterStart()
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

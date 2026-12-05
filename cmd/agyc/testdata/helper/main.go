@@ -13,10 +13,17 @@ import (
 	"time"
 )
 
+var releaseVersion = "1.2.3"
+
 func run() int {
 	// Keep the stand bounded even if a broken wrapper leaves the helper behind.
 	time.AfterFunc(15*time.Second, func() { os.Exit(99) })
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		if marker := os.Getenv("WRAPPER_TEST_PROBE_MARKER"); marker != "" {
+			if err := os.WriteFile(marker, []byte("checked\n"), 0o600); err != nil {
+				return 88
+			}
+		}
 		if os.Getenv("WRAPPER_TEST_VERSION") == "opaque" {
 			fmt.Println("private-test-marker: not a version")
 			return 0
@@ -27,8 +34,12 @@ func run() int {
 				return 89
 			}
 		}
-		fmt.Println("1.2.3")
+		fmt.Println(releaseVersion)
 		fmt.Fprintln(os.Stderr, "version stderr")
+		return 0
+	}
+	if len(os.Args) == 2 && os.Args[1] == "release" {
+		fmt.Println(releaseVersion)
 		return 0
 	}
 	in := bufio.NewReader(os.Stdin)

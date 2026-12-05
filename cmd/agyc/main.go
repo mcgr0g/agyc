@@ -38,19 +38,40 @@ func run(args []string) int {
 	if log != os.Stderr {
 		defer log.Close()
 	}
+	desired, err := requestedVersion(cfg.TargetVersion)
+	if err != nil {
+		return fail(log, err)
+	}
 	target, err := resolveTarget(self, cfg.TargetPath)
 	if err != nil {
 		return fail(log, err)
 	}
 
+	release := func() {}
+	if desired != nil {
+		release, err = lockReleaseSlot(target.path, log)
+		if err != nil {
+			return fail(log, err)
+		}
+		defer release()
+		// Пока ожидали блокировку, другой agyc мог заменить бинарник.
+		checked, err := resolveTarget(self, cfg.TargetPath)
+		if err != nil {
+			return fail(log, err)
+		}
+		if checked.path != target.path || checked.slot != target.slot {
+			return fail(log, errors.New("путь к agy изменился во время ожидания; повторите запуск"))
+		}
+		target = checked
+	}
 	env := childEnvironment(cfg.ProxyURL)
-	if err := prepareBackup(target, cfg.BackupDir, env, log); err != nil {
+	if err := prepareRelease(target, cfg.BackupDir, desired, env, log); err != nil {
 		return fail(log, err)
 	}
 	cmd := exec.Command(target.path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = env
-	if err := startAndWait(cmd, log); err != nil {
+	if err := startAndWait(cmd, log, release); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			return exitStatus(exit)
@@ -92,6 +113,7 @@ func executablePath() (string, error) {
 }
 
 type targetFile struct {
+	slot string
 	path string
 	info os.FileInfo
 }
@@ -156,7 +178,7 @@ func checkTarget(candidate, self string, selfInfo os.FileInfo) (targetFile, bool
 	if !info.Mode().IsRegular() || !isExecutable(path, info) {
 		return targetFile{}, false, errors.New("цель не является обычным исполняемым файлом; укажите бинарник agy")
 	}
-	return targetFile{path, info}, false, nil
+	return targetFile{slot: candidate, path: path, info: info}, false, nil
 }
 
 func childEnvironment(proxy string) []string {

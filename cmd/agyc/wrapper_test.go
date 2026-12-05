@@ -194,7 +194,7 @@ func TestWrapperProtocol(t *testing.T) {
 		wantWrapperResult(t, f.capture(t, f.helper, f.env, "", "--version"), version)
 		wantWrapperResult(t, f.capture(t, f.wrapper, f.env, "", "--version"), version)
 	})
-	t.Run("duplex-before-eof", func(t *testing.T) { f.duplex(t) })
+	t.Run("duplex-before-eof", func(t *testing.T) { f.duplex(t, nil) })
 	t.Run("proxy-environment", func(t *testing.T) { f.proxyEnvironment(t) })
 	t.Run("missing-target", func(t *testing.T) {
 		f.configure(t, filepath.Join(root, "отсутствующий helper"), "")
@@ -261,7 +261,7 @@ func TestWrapperProtocol(t *testing.T) {
 	})
 }
 
-func (f wrapperFixture) duplex(t *testing.T) {
+func (f wrapperFixture) duplex(t *testing.T, afterFirstReply func()) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), wrapperTimeout)
 	defer cancel()
@@ -294,12 +294,15 @@ func (f wrapperFixture) duplex(t *testing.T) {
 		}
 	}()
 	reader := bufio.NewReader(stdout)
-	for _, request := range []string{"first\n", "second\n"} {
+	for i, request := range []string{"first\n", "second\n"} {
 		if _, err := stdin.Write([]byte(request)); err != nil {
 			t.Fatal(err)
 		}
 		if line, err := reader.ReadString('\n'); err != nil || line != "reply:"+request {
 			t.Fatalf("ответ до EOF на %q: %q, %v", request, line, err)
+		}
+		if i == 0 && afterFirstReply != nil {
+			afterFirstReply()
 		}
 	}
 	if err := stdin.Close(); err != nil {

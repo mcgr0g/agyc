@@ -73,3 +73,11 @@ func TestBackupCLI(t *testing.T) {
 		}
 	})
 }
+
+func TestReleaseSlotUnlockedAfterStart(t *testing.T) {
+	f := newWrapperFixture(t)
+	configWrite(t, filepath.Join(f.cwd, "config.yaml"), fmt.Sprintf("target_path: %s\ntarget_version: '1.2.3'\n", strconv.Quote(f.helper)))
+	f.duplex(t, func() {
+		wantWrapperResult(t, f.capture(t, f.wrapper, f.env, "", "release"), wrapperResult{0, "1.2.3\n", ""})
+	})
+}

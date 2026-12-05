@@ -19,10 +19,11 @@ var defaultConfig string
 const maxConfigSize = 64 * 1024
 
 type config struct {
-	TargetPath string
-	ProxyURL   string
-	LogOutput  string
-	BackupDir  string
+	TargetPath    string
+	ProxyURL      string
+	LogOutput     string
+	BackupDir     string
+	TargetVersion string
 }
 
 type loadedConfig struct {
@@ -186,8 +187,10 @@ func parseConfig(data []byte) (config, error) {
 			field, bit = &cfg.LogOutput, 4
 		case "backup_dir":
 			field, bit = &cfg.BackupDir, 8
+		case "target_version":
+			field, bit = &cfg.TargetVersion, 16
 		default:
-			return config{}, errors.New("неизвестное поле в config.yaml; допустимы target_path, proxy_url, log_output и backup_dir")
+			return config{}, errors.New("неизвестное поле в config.yaml; допустимы target_path, proxy_url, log_output, backup_dir и target_version")
 		}
 		if seen&bit != 0 {
 			return config{}, errors.New("повторяющееся поле в config.yaml; задайте каждое поле только один раз")

@@ -14,13 +14,17 @@ func isExecutable(path string, _ os.FileInfo) bool {
 	return strings.EqualFold(filepath.Ext(path), ".exe")
 }
 
-func startAndWait(cmd *exec.Cmd, _ io.Writer) error {
+func startAndWait(cmd *exec.Cmd, _ io.Writer, afterStart func()) error {
 	// Консоль доставляет Ctrl+C обоим процессам. Ждём результат agy,
 	// не пересылая событие и не завершаясь раньше него.
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
 	defer signal.Stop(interrupts)
-	return cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	afterStart()
+	return cmd.Wait()
 }
 
 func exitStatus(exit *exec.ExitError) int {
