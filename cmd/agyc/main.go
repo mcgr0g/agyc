@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"agy-companion/internal/proxy"
 )
 
 func main() {
@@ -52,6 +55,18 @@ func run(args []string) int {
 		}
 	}
 
+	proxyForChild := cfg.ProxyURL
+	if cfg.UpstreamProxy != "" {
+		localProxy, err := proxy.Start(context.Background(), proxy.Config{
+			UpstreamURL: cfg.UpstreamProxy,
+		})
+		if err != nil {
+			return fail(log, err)
+		}
+		defer localProxy.Close()
+		proxyForChild = localProxy.HTTPProxyURL()
+	}
+
 	release := func() {}
 	if desired != nil {
 		release, err = lockReleaseSlot(target.path, log)
@@ -69,7 +84,7 @@ func run(args []string) int {
 		}
 		target = checked
 	}
-	env := childEnvironment(cfg.ProxyURL)
+	env := childEnvironment(proxyForChild)
 	if err := prepareRelease(target, cfg.BackupDir, desired, env, log); err != nil {
 		return fail(log, err)
 	}

@@ -9,6 +9,14 @@ target_path: ""
 # Схема socks5:// в этом поле не поддерживается.
 proxy_url: ""
 
+# Альтернатива proxy_url: локальный mixed-прокси agyc с внешним upstream.
+# Поддерживаются схемы socks5://, http:// и https://; agy при этом получает локальный HTTP-прокси.
+# Нельзя задавать одновременно с proxy_url.
+# upstream_proxy: "socks5://127.0.0.1:1080"
+# upstream_proxy: "http://127.0.0.1:8080"
+# upstream_proxy: "https://proxy.example.com:443"
+upstream_proxy: ""
+
 # Диагностика agyc: stderr или путь к файлу (добавление, без перезаписи).
 # stdout и stderr самого agy не перенаправляются в этот журнал.
 log_output: stderr

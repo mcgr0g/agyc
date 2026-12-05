@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"agy-companion/internal/proxy"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -21,6 +22,7 @@ const maxConfigSize = 64 * 1024
 type config struct {
 	TargetPath     string
 	ProxyURL       string
+	UpstreamProxy  string
 	LogOutput      string
 	BackupDir      string
 	TargetVersion  string
@@ -184,6 +186,8 @@ func parseConfig(data []byte) (config, error) {
 			field, bit = &cfg.TargetPath, 1
 		case "proxy_url":
 			field, bit = &cfg.ProxyURL, 2
+		case "upstream_proxy":
+			field, bit = &cfg.UpstreamProxy, 64
 		case "log_output":
 			field, bit = &cfg.LogOutput, 4
 		case "backup_dir":
@@ -210,10 +214,18 @@ func parseConfig(data []byte) (config, error) {
 		}
 		*field = value.Value
 	}
+	if cfg.ProxyURL != "" && cfg.UpstreamProxy != "" {
+		return config{}, errors.New("нельзя одновременно задать proxy_url и upstream_proxy; выберите только один режим прокси")
+	}
 	if cfg.ProxyURL != "" {
-		proxy, err := url.Parse(cfg.ProxyURL)
-		if err != nil || proxy.Scheme != "http" || proxy.Hostname() == "" {
+		parsed, err := url.Parse(cfg.ProxyURL)
+		if err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
 			return config{}, errors.New("proxy_url должен быть абсолютным URL HTTP-прокси")
+		}
+	}
+	if cfg.UpstreamProxy != "" {
+		if err := proxy.ValidateUpstreamURL(cfg.UpstreamProxy); err != nil {
+			return config{}, err
 		}
 	}
 	return cfg, nil

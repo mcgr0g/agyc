@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -105,6 +106,20 @@ func run() int {
 		}
 		if err := json.NewEncoder(os.Stdout).Encode(entries); err != nil {
 			return 97
+		}
+	case "http-get":
+		client := &http.Client{
+			Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
+			Timeout:   5 * time.Second,
+		}
+		resp, err := client.Get(os.Getenv("WRAPPER_TEST_TARGET_URL"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 98
+		}
+		defer resp.Body.Close()
+		if _, err := io.Copy(os.Stdout, resp.Body); err != nil {
+			return 98
 		}
 	case "":
 		cwd, err := os.Getwd()
