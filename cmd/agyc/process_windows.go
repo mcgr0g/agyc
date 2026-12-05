@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -13,7 +14,7 @@ func isExecutable(path string, _ os.FileInfo) bool {
 	return strings.EqualFold(filepath.Ext(path), ".exe")
 }
 
-func startAndWait(cmd *exec.Cmd) error {
+func startAndWait(cmd *exec.Cmd, _ io.Writer) error {
 	// Консоль доставляет Ctrl+C обоим процессам. Ждём результат agy,
 	// не пересылая событие и не завершаясь раньше него.
 	interrupts := make(chan os.Signal, 1)

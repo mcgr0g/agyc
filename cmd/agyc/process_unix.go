@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -16,7 +17,7 @@ func isExecutable(_ string, info os.FileInfo) bool {
 	return info.Mode().Perm()&0111 != 0
 }
 
-func startAndWait(cmd *exec.Cmd) error {
+func startAndWait(cmd *exec.Cmd, log io.Writer) error {
 	// В отдельной группе ребёнок получает Ctrl+C от терминала ровно один
 	// раз; SIGINT/SIGTERM, адресованные agyc, передаём явно.
 	attr := &syscall.SysProcAttr{Setpgid: true}
@@ -27,7 +28,7 @@ func startAndWait(cmd *exec.Cmd) error {
 		group := unix.Getpgrp()
 		if foreground, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP); err == nil && foreground == group {
 			attr.Foreground, attr.Ctty = true, fd
-			defer restoreForeground(fd, group)
+			defer restoreForeground(fd, group, log)
 		}
 	}
 
@@ -50,7 +51,7 @@ func startAndWait(cmd *exec.Cmd) error {
 	}
 }
 
-func restoreForeground(fd, group int) {
+func restoreForeground(fd, group int, log io.Writer) {
 	if foreground, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP); err == nil && foreground == group {
 		return
 	}
@@ -59,7 +60,7 @@ func restoreForeground(fd, group int) {
 	signal.Ignore(syscall.SIGTTOU)
 	defer signal.Reset(syscall.SIGTTOU)
 	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, group); err != nil {
-		fmt.Fprintln(os.Stderr, "agyc: не удалось вернуть терминал исходной группе процессов")
+		fmt.Fprintln(log, "agyc: не удалось вернуть терминал исходной группе процессов")
 	}
 }
 

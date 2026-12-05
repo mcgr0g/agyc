@@ -4,92 +4,79 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
-
-type config struct {
-	TargetPath string `yaml:"target_path"`
-	ProxyURL   string `yaml:"proxy_url"`
-}
 
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
 func run(args []string) int {
-	cfg, err := readConfig()
+	self, err := executablePath()
 	if err != nil {
-		return fail(err)
+		return fail(os.Stderr, err)
 	}
-	target, err := resolveTarget(cfg.TargetPath)
+	cwd, err := os.Getwd()
 	if err != nil {
-		return fail(err)
+		return fail(os.Stderr, errors.New("не удалось определить рабочий каталог; запустите agyc из доступного каталога"))
+	}
+	cfg, err := loadConfig(cwd, filepath.Dir(self))
+	if err != nil {
+		return fail(os.Stderr, err)
+	}
+	if cfg.Created {
+		fmt.Fprintf(os.Stderr, "agyc: создан конфиг %q\n", cfg.Path)
+	}
+	log, err := openDiagnosticLog(cfg.LogOutput)
+	if err != nil {
+		return fail(os.Stderr, err)
+	}
+	if log != os.Stderr {
+		defer log.Close()
+	}
+	target, err := resolveTarget(self, cfg.TargetPath)
+	if err != nil {
+		return fail(log, err)
 	}
 
 	cmd := exec.Command(target, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = childEnvironment(cfg.ProxyURL)
-	if err := startAndWait(cmd); err != nil {
+	if err := startAndWait(cmd, log); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			return exitStatus(exit)
 		}
-		return fail(errors.New("не удалось запустить или дождаться agy; проверьте права и совместимость бинарника"))
+		return fail(log, errors.New("не удалось запустить или дождаться agy; проверьте права и совместимость бинарника"))
 	}
 	return 0
 }
 
-func fail(err error) int {
-	fmt.Fprintln(os.Stderr, "agyc:", err)
+func fail(log io.Writer, err error) int {
+	fmt.Fprintln(log, "agyc:", err)
 	return 1
 }
 
-// В E1 читаем только явно подготовленный config.yaml из доверенного cwd.
-func readConfig() (config, error) {
-	var cfg config
-	info, err := os.Stat("config.yaml")
-	if errors.Is(err, os.ErrNotExist) {
-		return cfg, nil
+func openDiagnosticLog(path string) (*os.File, error) {
+	if path == "" || path == "stderr" {
+		return os.Stderr, nil
 	}
+	fmt.Fprintf(os.Stderr, "agyc: журнал %q\n", path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, errors.New("не удалось создать каталог журнала; проверьте log_output и права доступа")
+	}
+	log, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return cfg, errors.New("не удалось проверить config.yaml; проверьте файл и права доступа")
+		return nil, errors.New("не удалось открыть журнал; проверьте log_output и права доступа")
 	}
-	const maxConfigSize = 64 * 1024
-	if !info.Mode().IsRegular() || info.Size() > maxConfigSize {
-		return cfg, errors.New("config.yaml должен быть обычным файлом не больше 64 КиБ")
-	}
-	f, err := os.Open("config.yaml")
-	if err != nil {
-		return cfg, errors.New("не удалось открыть config.yaml; проверьте файл и права доступа")
-	}
-	defer f.Close()
-	record := &io.LimitedReader{R: f, N: maxConfigSize + 1}
-	decoder := yaml.NewDecoder(record)
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&cfg); err != nil && err != io.EOF {
-		return cfg, errors.New("не удалось прочитать config.yaml; проверьте YAML и поля target_path, proxy_url")
-	}
-	var extra yaml.Node
-	if decoder.Decode(&extra) != io.EOF || record.N == 0 {
-		return cfg, errors.New("config.yaml должен содержать не больше одного документа размером до 64 КиБ")
-	}
-	if cfg.ProxyURL != "" {
-		proxy, err := url.Parse(cfg.ProxyURL)
-		if err != nil || proxy.Scheme != "http" || proxy.Hostname() == "" {
-			return cfg, errors.New("proxy_url должен быть абсолютным URL HTTP-прокси")
-		}
-	}
-	return cfg, nil
+	return log, nil
 }
 
-func resolveTarget(explicit string) (string, error) {
+func executablePath() (string, error) {
 	self, err := os.Executable()
 	if err == nil {
 		self, err = filepath.EvalSymlinks(self)
@@ -97,6 +84,10 @@ func resolveTarget(explicit string) (string, error) {
 	if err != nil {
 		return "", errors.New("не удалось определить реальный путь agyc; проверьте файл и ссылки")
 	}
+	return self, nil
+}
+
+func resolveTarget(self, explicit string) (string, error) {
 	selfInfo, err := os.Stat(self)
 	if err != nil {
 		return "", errors.New("не удалось проверить файл agyc; проверьте права доступа")
@@ -119,21 +110,30 @@ func resolveTarget(explicit string) (string, error) {
 		return "", errors.New("не удалось проверить agy рядом с agyc; проверьте права и ссылки")
 	}
 
-	if explicit == "" {
-		return "", errors.New("не найден отдельный agy рядом с agyc; укажите target_path в config.yaml")
+	if explicit != "" {
+		path, same, err := checkTarget(explicit, self, selfInfo)
+		if same {
+			return "", errors.New("target_path указывает на сам agyc; укажите отдельный бинарник agy")
+		}
+		return path, err
 	}
-	path, same, err := checkTarget(explicit, self, selfInfo)
-	if same {
-		return "", errors.New("target_path указывает на сам agyc; укажите отдельный бинарник agy")
+	if runtime.GOOS == "darwin" {
+		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+			preset := filepath.Join(home, ".local", "bin", name)
+			if _, err := os.Lstat(preset); !errors.Is(err, os.ErrNotExist) {
+				path, same, err := checkTarget(preset, self, selfInfo)
+				if same {
+					return "", errors.New("путь стандартной установки agy указывает на сам agyc; задайте target_path в config.yaml")
+				}
+				return path, err
+			}
+		}
 	}
-	return path, err
+	return "", errors.New("не найден отдельный agy; укажите target_path в config.yaml")
 }
 
 func checkTarget(candidate, self string, selfInfo os.FileInfo) (string, bool, error) {
-	path, err := filepath.Abs(candidate)
-	if err == nil {
-		path, err = filepath.EvalSymlinks(path)
-	}
+	path, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
 		return "", false, errors.New("не удалось разрешить путь к agy; проверьте файл, права и ссылки")
 	}
