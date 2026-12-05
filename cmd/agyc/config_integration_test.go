@@ -269,18 +269,22 @@ func TestConfigCLI(t *testing.T) {
 		}
 	})
 
-	caseRun("Darwin official terminal slot without PATH", func(t *testing.T, f wrapperFixture, home, _ string) {
-		if runtime.GOOS != "darwin" {
-			t.Skip("only Darwin has a confirmed terminal preset")
-		}
+	caseRun("official terminal slot without PATH", func(t *testing.T, f wrapperFixture, home, _ string) {
 		configWrite(t, filepath.Join(f.cwd, "config.yaml"), "")
-		f.env = append(f.env, "PATH=")
+		var bin string
+		if runtime.GOOS == "windows" {
+			localAppData := filepath.Join(home, "AppData", "Local")
+			f.env = append(f.env, "LOCALAPPDATA="+localAppData, "PATH=")
+			bin = filepath.Join(localAppData, "agy", "bin")
+		} else {
+			f.env = append(f.env, "PATH=")
+			bin = filepath.Join(home, ".local", "bin")
+		}
 		configFailure(t, invoke(t, f))
-		bin := filepath.Join(home, ".local", "bin")
 		if err := os.MkdirAll(bin, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		wrapperHardlink(t, f.helper, filepath.Join(bin, "agy"))
+		wrapperHardlink(t, f.helper, filepath.Join(bin, wrapperExe("agy")))
 		wantWrapperResult(t, invoke(t, f), version)
 	})
 }

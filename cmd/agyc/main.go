@@ -168,19 +168,31 @@ func resolveTarget(self, explicit string) (targetFile, error) {
 		}
 		return target, err
 	}
-	if runtime.GOOS == "darwin" {
-		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
-			preset := filepath.Join(home, ".local", "bin", name)
-			if _, err := os.Lstat(preset); !errors.Is(err, os.ErrNotExist) {
-				target, same, err := checkTarget(preset, self, selfInfo)
-				if same {
-					return targetFile{}, errors.New("путь стандартной установки agy указывает на сам agyc; задайте target_path в config.yaml")
-				}
-				return target, err
+	if preset, ok := defaultTargetPath(name); ok {
+		if _, err := os.Lstat(preset); !errors.Is(err, os.ErrNotExist) {
+			target, same, err := checkTarget(preset, self, selfInfo)
+			if same {
+				return targetFile{}, errors.New("путь стандартной установки agy указывает на сам agyc; задайте target_path в config.yaml")
 			}
+			return target, err
 		}
 	}
 	return targetFile{}, errors.New("не найден отдельный agy; укажите target_path в config.yaml")
+}
+
+func defaultTargetPath(name string) (string, bool) {
+	if runtime.GOOS == "windows" {
+		dir := os.Getenv("LOCALAPPDATA")
+		if !filepath.IsAbs(dir) {
+			return "", false
+		}
+		return filepath.Join(dir, "agy", "bin", name), true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return "", false
+	}
+	return filepath.Join(home, ".local", "bin", name), true
 }
 
 func checkTarget(candidate, self string, selfInfo os.FileInfo) (targetFile, bool, error) {
