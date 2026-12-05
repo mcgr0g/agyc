@@ -104,7 +104,7 @@ func wrapperHardlink(t *testing.T, target, link string) {
 
 func (f wrapperFixture) configure(t *testing.T, target, proxy string) {
 	t.Helper()
-	cfg := make(map[string]string)
+	cfg := map[string]any{"install_symlink": false}
 	if target != "" {
 		cfg["target_path"] = target
 	}

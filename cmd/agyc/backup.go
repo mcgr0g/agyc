@@ -77,10 +77,7 @@ func prepareRelease(target targetFile, root string, desired *semver.Version, env
 func defaultBackupDir() (string, error) {
 	var base string
 	if runtime.GOOS == "windows" {
-		base = os.Getenv("LOCALAPPDATA")
-		if !filepath.IsAbs(base) {
-			base, _ = os.UserConfigDir()
-		}
+		base = windowsUserData()
 	} else {
 		base = os.Getenv("XDG_DATA_HOME")
 		if !filepath.IsAbs(base) {

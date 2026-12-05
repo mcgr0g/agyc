@@ -58,7 +58,7 @@ func TestTargetVersionCLI(t *testing.T) {
 	}
 	configure := func(t *testing.T, f wrapperFixture, target, version string) {
 		t.Helper()
-		configWrite(t, filepath.Join(f.cwd, "config.yaml"), fmt.Sprintf("target_path: %s\nbackup_dir: archive\ntarget_version: %s\n", strconv.Quote(target), strconv.Quote(version)))
+		configWrite(t, filepath.Join(f.cwd, "config.yaml"), fmt.Sprintf("target_path: %s\nbackup_dir: archive\ntarget_version: %s\ninstall_symlink: false\n", strconv.Quote(target), strconv.Quote(version)))
 	}
 	checkResult := func(t *testing.T, got wrapperResult, version string, diagnostic bool) {
 		t.Helper()

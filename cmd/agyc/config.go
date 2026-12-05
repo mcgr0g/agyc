@@ -19,11 +19,12 @@ var defaultConfig string
 const maxConfigSize = 64 * 1024
 
 type config struct {
-	TargetPath    string
-	ProxyURL      string
-	LogOutput     string
-	BackupDir     string
-	TargetVersion string
+	TargetPath     string
+	ProxyURL       string
+	LogOutput      string
+	BackupDir      string
+	TargetVersion  string
+	InstallSymlink bool
 }
 
 type loadedConfig struct {
@@ -149,7 +150,7 @@ func configParentExistsOrMissing(dir string) bool {
 }
 
 func parseConfig(data []byte) (config, error) {
-	var cfg config
+	cfg := config{InstallSymlink: true}
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := decoder.Decode(&doc); err != nil {
@@ -167,7 +168,7 @@ func parseConfig(data []byte) (config, error) {
 		return cfg, nil
 	}
 	if root.Kind != yaml.MappingNode || root.Tag != "!!map" {
-		return config{}, errors.New("config.yaml должен содержать словарь строковых полей")
+		return config{}, errors.New("config.yaml должен содержать словарь полей")
 	}
 
 	var seen uint8
@@ -189,13 +190,21 @@ func parseConfig(data []byte) (config, error) {
 			field, bit = &cfg.BackupDir, 8
 		case "target_version":
 			field, bit = &cfg.TargetVersion, 16
+		case "install_symlink":
+			bit = 32
 		default:
-			return config{}, errors.New("неизвестное поле в config.yaml; допустимы target_path, proxy_url, log_output, backup_dir и target_version")
+			return config{}, errors.New("неизвестное поле в config.yaml; проверьте имена настроек")
 		}
 		if seen&bit != 0 {
 			return config{}, errors.New("повторяющееся поле в config.yaml; задайте каждое поле только один раз")
 		}
 		seen |= bit
+		if field == nil {
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" || value.Decode(&cfg.InstallSymlink) != nil {
+				return config{}, errors.New("install_symlink должен быть логическим значением true или false без кавычек")
+			}
+			continue
+		}
 		if value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
 			return config{}, errors.New("значения полей config.yaml должны быть строками; заключите их в кавычки")
 		}

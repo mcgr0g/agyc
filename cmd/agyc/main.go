@@ -46,6 +46,11 @@ func run(args []string) int {
 	if err != nil {
 		return fail(log, err)
 	}
+	if cfg.InstallSymlink {
+		if err := installUserLink(self); err != nil {
+			fmt.Fprintf(log, "agyc: предупреждение: %v\n", err)
+		}
+	}
 
 	release := func() {}
 	if desired != nil {

@@ -159,11 +159,18 @@ func TestConfigCLI(t *testing.T) {
 				if err != nil || r.out.String() != version.out || !strings.HasSuffix(r.stderr.String(), version.stderr) {
 					t.Errorf("launch %d: err=%v stdout=%q stderr=%q", i, err, r.out.String(), r.stderr.String())
 				}
-				if diagnostic := strings.TrimSuffix(r.stderr.String(), version.stderr); diagnostic != "" {
-					if !strings.Contains(diagnostic, strconv.Quote(userConfig)) {
-						t.Errorf("launch %d: wrong creation diagnostic: %q", i, diagnostic)
+				for line := range strings.SplitSeq(strings.TrimSuffix(r.stderr.String(), version.stderr), "\n") {
+					if line == "" {
+						continue
 					}
-					announcements += strings.Count(diagnostic, strconv.Quote(userConfig))
+					if strings.Contains(line, strconv.Quote(userConfig)) {
+						announcements++
+						continue
+					}
+					if runtime.GOOS == "windows" && strings.HasPrefix(line, "agyc: предупреждение:") && strings.Contains(strings.ToLower(line), "режим разработчика") {
+						continue
+					}
+					t.Errorf("launch %d: wrong creation diagnostic: %q", i, line)
 				}
 			}
 			return announcements
@@ -290,7 +297,7 @@ func configFailure(t *testing.T, got wrapperResult) {
 
 func configYAML(t *testing.T, target, log string) string {
 	t.Helper()
-	data, err := json.Marshal(map[string]string{"target_path": target, "log_output": log})
+	data, err := json.Marshal(map[string]any{"target_path": target, "log_output": log, "install_symlink": false})
 	if err != nil {
 		t.Fatal(err)
 	}

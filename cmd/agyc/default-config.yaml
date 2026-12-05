@@ -27,3 +27,8 @@ backup_dir: ""
 # Если такой копии нет или запрошена более новая версия, agyc предупредит и запустит текущую.
 # target_version: "1.2.3"
 target_version: ""
+
+# Создавать только пользовательскую ссылку agyc: ~/.local/bin/agyc на Unix,
+# agyc\bin\agyc.exe под LOCALAPPDATA (или APPDATA) на Windows.
+# Чужая ссылка или файл не заменяются. PATH компаньон не меняет.
+install_symlink: true
