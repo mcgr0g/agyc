@@ -43,9 +43,13 @@ func run(args []string) int {
 		return fail(log, err)
 	}
 
-	cmd := exec.Command(target, args...)
+	env := childEnvironment(cfg.ProxyURL)
+	if err := prepareBackup(target, cfg.BackupDir, env, log); err != nil {
+		return fail(log, err)
+	}
+	cmd := exec.Command(target.path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.Env = childEnvironment(cfg.ProxyURL)
+	cmd.Env = env
 	if err := startAndWait(cmd, log); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -87,10 +91,15 @@ func executablePath() (string, error) {
 	return self, nil
 }
 
-func resolveTarget(self, explicit string) (string, error) {
+type targetFile struct {
+	path string
+	info os.FileInfo
+}
+
+func resolveTarget(self, explicit string) (targetFile, error) {
 	selfInfo, err := os.Stat(self)
 	if err != nil {
-		return "", errors.New("не удалось проверить файл agyc; проверьте права доступа")
+		return targetFile{}, errors.New("не удалось проверить файл agyc; проверьте права доступа")
 	}
 
 	name := "agy"
@@ -99,55 +108,55 @@ func resolveTarget(self, explicit string) (string, error) {
 	}
 	neighbor := filepath.Join(filepath.Dir(self), name)
 	if _, err := os.Lstat(neighbor); err == nil {
-		path, same, err := checkTarget(neighbor, self, selfInfo)
+		target, same, err := checkTarget(neighbor, self, selfInfo)
 		if err != nil {
-			return "", err
+			return targetFile{}, err
 		}
 		if !same {
-			return path, nil
+			return target, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("не удалось проверить agy рядом с agyc; проверьте права и ссылки")
+		return targetFile{}, errors.New("не удалось проверить agy рядом с agyc; проверьте права и ссылки")
 	}
 
 	if explicit != "" {
-		path, same, err := checkTarget(explicit, self, selfInfo)
+		target, same, err := checkTarget(explicit, self, selfInfo)
 		if same {
-			return "", errors.New("target_path указывает на сам agyc; укажите отдельный бинарник agy")
+			return targetFile{}, errors.New("target_path указывает на сам agyc; укажите отдельный бинарник agy")
 		}
-		return path, err
+		return target, err
 	}
 	if runtime.GOOS == "darwin" {
 		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
 			preset := filepath.Join(home, ".local", "bin", name)
 			if _, err := os.Lstat(preset); !errors.Is(err, os.ErrNotExist) {
-				path, same, err := checkTarget(preset, self, selfInfo)
+				target, same, err := checkTarget(preset, self, selfInfo)
 				if same {
-					return "", errors.New("путь стандартной установки agy указывает на сам agyc; задайте target_path в config.yaml")
+					return targetFile{}, errors.New("путь стандартной установки agy указывает на сам agyc; задайте target_path в config.yaml")
 				}
-				return path, err
+				return target, err
 			}
 		}
 	}
-	return "", errors.New("не найден отдельный agy; укажите target_path в config.yaml")
+	return targetFile{}, errors.New("не найден отдельный agy; укажите target_path в config.yaml")
 }
 
-func checkTarget(candidate, self string, selfInfo os.FileInfo) (string, bool, error) {
+func checkTarget(candidate, self string, selfInfo os.FileInfo) (targetFile, bool, error) {
 	path, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
-		return "", false, errors.New("не удалось разрешить путь к agy; проверьте файл, права и ссылки")
+		return targetFile{}, false, errors.New("не удалось разрешить путь к agy; проверьте файл, права и ссылки")
 	}
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
-		return "", false, errors.New("не удалось проверить файл agy; проверьте файл и права доступа")
+		return targetFile{}, false, errors.New("не удалось проверить файл agy; проверьте файл и права доступа")
 	}
 	if path == self || os.SameFile(info, selfInfo) {
-		return "", true, nil
+		return targetFile{}, true, nil
 	}
 	if !info.Mode().IsRegular() || !isExecutable(path, info) {
-		return "", false, errors.New("цель не является обычным исполняемым файлом; укажите бинарник agy")
+		return targetFile{}, false, errors.New("цель не является обычным исполняемым файлом; укажите бинарник agy")
 	}
-	return path, false, nil
+	return targetFile{path, info}, false, nil
 }
 
 func childEnvironment(proxy string) []string {

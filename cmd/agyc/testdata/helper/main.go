@@ -16,6 +16,21 @@ import (
 func run() int {
 	// Keep the stand bounded even if a broken wrapper leaves the helper behind.
 	time.AfterFunc(15*time.Second, func() { os.Exit(99) })
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		if os.Getenv("WRAPPER_TEST_VERSION") == "opaque" {
+			fmt.Println("private-test-marker: not a version")
+			return 0
+		}
+		if os.Getenv("WRAPPER_TEST_VERSION") == "check" {
+			var b [1]byte
+			if n, err := os.Stdin.Read(b[:]); n != 0 || err != io.EOF || os.Getenv("AGY_CLI_DISABLE_AUTO_UPDATE") != "true" {
+				return 89
+			}
+		}
+		fmt.Println("1.2.3")
+		fmt.Fprintln(os.Stderr, "version stderr")
+		return 0
+	}
 	in := bufio.NewReader(os.Stdin)
 	switch os.Getenv("WRAPPER_TEST_MODE") {
 	case "duplex":
@@ -81,11 +96,6 @@ func run() int {
 			return 97
 		}
 	case "":
-		if len(os.Args) == 2 && os.Args[1] == "--version" {
-			fmt.Println("helper 1.2.3")
-			fmt.Fprintln(os.Stderr, "version stderr")
-			return 0
-		}
 		cwd, err := os.Getwd()
 		if err != nil {
 			return 97

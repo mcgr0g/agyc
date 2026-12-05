@@ -160,7 +160,7 @@ func TestWrapperProtocol(t *testing.T) {
 	links := filepath.Join(root, "links")
 	wrapperMkdir(t, links)
 	link := filepath.Join(links, wrapperExe("agyc"))
-	version := wrapperResult{0, "helper 1.2.3\n", "version stderr\n"}
+	version := wrapperResult{0, "1.2.3\n", "version stderr\n"}
 
 	streamCases := func(t *testing.T, entry string) {
 		for _, args := range [][]string{nil, {"--", "строка с пробелом", "", "日本語"}} {

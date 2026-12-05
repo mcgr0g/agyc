@@ -18,7 +18,7 @@ const configProbeSecret = "e2-private-probe-8cf2"
 
 func TestConfigCLI(t *testing.T) {
 	base := newWrapperFixture(t)
-	version := wrapperResult{0, "helper 1.2.3\n", "version stderr\n"}
+	version := wrapperResult{0, "1.2.3\n", "version stderr\n"}
 	realDir := filepath.Dir(base.wrapper)
 
 	caseRun := func(name string, run func(*testing.T, wrapperFixture, string, string)) {

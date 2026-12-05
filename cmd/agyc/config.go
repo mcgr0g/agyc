@@ -22,6 +22,7 @@ type config struct {
 	TargetPath string
 	ProxyURL   string
 	LogOutput  string
+	BackupDir  string
 }
 
 type loadedConfig struct {
@@ -124,6 +125,9 @@ func readConfigCandidate(path string) (loadedConfig, error) {
 	if cfg.LogOutput != "" && cfg.LogOutput != "stderr" && !filepath.IsAbs(cfg.LogOutput) {
 		cfg.LogOutput = filepath.Join(dir, cfg.LogOutput)
 	}
+	if cfg.BackupDir != "" && !filepath.IsAbs(cfg.BackupDir) {
+		cfg.BackupDir = filepath.Join(dir, cfg.BackupDir)
+	}
 	return loadedConfig{config: cfg, Path: path}, nil
 }
 
@@ -180,8 +184,10 @@ func parseConfig(data []byte) (config, error) {
 			field, bit = &cfg.ProxyURL, 2
 		case "log_output":
 			field, bit = &cfg.LogOutput, 4
+		case "backup_dir":
+			field, bit = &cfg.BackupDir, 8
 		default:
-			return config{}, errors.New("неизвестное поле в config.yaml; допустимы target_path, proxy_url и log_output")
+			return config{}, errors.New("неизвестное поле в config.yaml; допустимы target_path, proxy_url, log_output и backup_dir")
 		}
 		if seen&bit != 0 {
 			return config{}, errors.New("повторяющееся поле в config.yaml; задайте каждое поле только один раз")
