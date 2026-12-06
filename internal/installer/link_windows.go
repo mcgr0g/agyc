@@ -78,3 +78,8 @@ func windowsPath(path string) (*uint16, error) {
 	}
 	return windows.UTF16PtrFromString(path)
 }
+
+func validRecordedTarget(target []byte) bool {
+	return len(target) >= 20 && len(target) <= windows.MAXIMUM_REPARSE_DATA_BUFFER_SIZE &&
+		binary.LittleEndian.Uint32(target[:4]) == windows.IO_REPARSE_TAG_SYMLINK
+}

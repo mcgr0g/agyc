@@ -4,6 +4,7 @@ package installer
 
 import (
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/unix"
 )
@@ -34,4 +35,8 @@ func openRecord(path string) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(fd), path), nil
+}
+
+func validRecordedTarget(target []byte) bool {
+	return filepath.IsAbs(string(target))
 }

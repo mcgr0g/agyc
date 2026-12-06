@@ -241,7 +241,7 @@ func readRecord(path string) (installation, os.FileInfo, error) {
 	}
 	// Accept only the layout emitted by this installer, not arbitrary JSON.
 	canonical, err := json.Marshal(record)
-	if err != nil || !bytes.Equal(data, canonical) || !filepath.IsAbs(string(record.Target)) {
+	if err != nil || !bytes.Equal(data, canonical) || !validRecordedTarget(record.Target) {
 		return record, nil, errConflict
 	}
 	return record, info, nil
