@@ -12,8 +12,9 @@ proxy_url: ""
 
 # Альтернатива proxy_url: локальный mixed-прокси agyc с внешним upstream.
 # Поддерживаются схемы socks5://, http:// и https://; agy при этом получает локальный HTTP-прокси.
+# Логин и пароль указываются в URL (при спецсимволах используйте URL-кодирование, напр. @ -> %40).
 # Нельзя задавать одновременно с proxy_url.
-# upstream_proxy: "socks5://127.0.0.1:1080"
+# upstream_proxy: "socks5://user:password@127.0.0.1:1080"
 # upstream_proxy: "http://127.0.0.1:8080"
 # upstream_proxy: "https://proxy.example.com:443"
 upstream_proxy: ""
