@@ -9,7 +9,7 @@ import (
 
 func linkIdentity(info os.FileInfo) identity {
 	st := info.Sys().(*syscall.Stat_t)
-	return identity{uint64(st.Dev), st.Ino, int64(st.Ctim.Sec), int64(st.Ctim.Nsec)}
+	return identity{uint64(st.Dev), st.Ino, int64(st.Ctim.Sec), int64(st.Ctim.Nsec)} //nolint:unconvert // типы полей Stat_t зависят от архитектуры
 }
 
 func publishNew(from, to string) error {

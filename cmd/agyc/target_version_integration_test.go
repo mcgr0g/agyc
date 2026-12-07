@@ -50,6 +50,10 @@ func TestTargetVersionCLI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// SameFile forces the identity snapshot on Windows before the slot is replaced.
+		if !os.SameFile(info, info) {
+			t.Fatalf("не удалось зафиксировать идентичность %q", path)
+		}
 		return info
 	}
 	currentBytes, olderBytes := read(t, f.helper), read(t, oldHelper)
@@ -192,6 +196,9 @@ func TestTargetVersionCLI(t *testing.T) {
 				got := result{wrapperResult: wrapperResult{cmd.ProcessState.ExitCode(), out.String(), stderr.String()}, err: err}
 				if err == nil {
 					got.info, got.err = os.Lstat(slot)
+					if got.err == nil {
+						_ = os.SameFile(got.info, got.info)
+					}
 				}
 				done <- got
 			}()
