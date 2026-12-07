@@ -92,12 +92,13 @@ func Start(ctx context.Context, cfg Config) (*Server, error) {
 		}
 	}
 
-	ln, err := net.Listen("tcp", listenAddr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", listenAddr)
 	if err != nil {
 		return nil, errors.New("не удалось открыть локальный порт прокси; проверьте доступность loopback")
 	}
 
-	rootCtx, cancel := context.WithCancel(context.Background())
+	rootCtx, cancel := context.WithCancel(context.Background()) //nolint:gosec // G118: cancel хранится в Server и вызывается в Close
 	tracker := newConnTracker()
 	baseDialer := buildDialer(upstream, dialTimeout, cfg.UpstreamTLSConfig)
 	dialer := func(dialCtx context.Context, network, addr string) (net.Conn, error) {

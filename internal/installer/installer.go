@@ -83,7 +83,7 @@ func Ensure(binDir, self string) error {
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 
 	before, err = os.Lstat(path)
 	if err == nil && matches(path, self, before) {

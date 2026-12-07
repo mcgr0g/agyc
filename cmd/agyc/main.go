@@ -63,7 +63,7 @@ func run(args []string) int {
 		if err != nil {
 			return fail(log, err)
 		}
-		defer localProxy.Close()
+		defer func() { _ = localProxy.Close() }()
 		proxyForChild = localProxy.HTTPProxyURL()
 	}
 
@@ -88,7 +88,7 @@ func run(args []string) int {
 	if err := prepareRelease(target, cfg.BackupDir, desired, env, log); err != nil {
 		return fail(log, err)
 	}
-	cmd := exec.Command(target.path, args...)
+	cmd := exec.CommandContext(context.Background(), target.path, args...) //nolint:gosec // G702: target.path проверен до запуска, args передаются напрямую без shell
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = env
 	if err := startAndWait(cmd, log, release); err != nil {
@@ -213,7 +213,7 @@ func checkTarget(candidate, self string, selfInfo os.FileInfo) (targetFile, bool
 	return targetFile{slot: candidate, path: path, info: info}, false, nil
 }
 
-func childEnvironment(proxy string) []string {
+func childEnvironment(proxyURL string) []string {
 	inherited := os.Environ()
 	env := inherited[:0]
 	for _, entry := range inherited {
@@ -221,18 +221,18 @@ func childEnvironment(proxy string) []string {
 		if strings.EqualFold(key, "AGY_CLI_DISABLE_AUTO_UPDATE") {
 			continue
 		}
-		if proxy != "" && (strings.EqualFold(key, "HTTP_PROXY") || strings.EqualFold(key, "HTTPS_PROXY") ||
+		if proxyURL != "" && (strings.EqualFold(key, "HTTP_PROXY") || strings.EqualFold(key, "HTTPS_PROXY") ||
 			strings.EqualFold(key, "ALL_PROXY") || strings.EqualFold(key, "NO_PROXY")) {
 			continue
 		}
 		env = append(env, entry)
 	}
 	env = append(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true")
-	if proxy != "" {
+	if proxyURL != "" {
 		const bypass = "localhost,127.0.0.1,::1"
-		env = append(env, "HTTP_PROXY="+proxy, "HTTPS_PROXY="+proxy, "NO_PROXY="+bypass)
+		env = append(env, "HTTP_PROXY="+proxyURL, "HTTPS_PROXY="+proxyURL, "NO_PROXY="+bypass)
 		if runtime.GOOS != "windows" {
-			env = append(env, "http_proxy="+proxy, "https_proxy="+proxy, "no_proxy="+bypass)
+			env = append(env, "http_proxy="+proxyURL, "https_proxy="+proxyURL, "no_proxy="+bypass)
 		}
 	}
 	return env

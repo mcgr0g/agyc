@@ -11,6 +11,7 @@ import (
 	"runtime"
 
 	"agy-companion/internal/proxy"
+
 	"go.yaml.in/yaml/v3"
 )
 
@@ -156,13 +157,13 @@ func parseConfig(data []byte) (config, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := decoder.Decode(&doc); err != nil {
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return cfg, nil
 		}
 		return config{}, errors.New("не удалось разобрать config.yaml; проверьте синтаксис YAML")
 	}
 	var extra yaml.Node
-	if decoder.Decode(&extra) != io.EOF {
+	if !errors.Is(decoder.Decode(&extra), io.EOF) {
 		return config{}, errors.New("config.yaml должен содержать только один документ YAML")
 	}
 	root := doc.Content[0]
