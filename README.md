@@ -2,6 +2,59 @@
 
 `agy-companion` (`agyc`, `agyc.exe` на Windows) — минимальная обёртка для терминального, headless- и ACP-запуска `agy`. Компаньон не разбирает собственные флаги, передаёт все аргументы дочернему `agy` без изменений, сохраняет `cwd` и `stdin`/`stdout`/`stderr` и управляет окружением, бэкапами и локальным прокси.
 
+## Установка
+
+### Из GitHub Releases
+
+Скачайте архив для вашей платформы со страницы [Releases](https://github.com/mcgr0g/agyc/releases) (`darwin/arm64`, `darwin/amd64`, `linux/arm64`, `linux/amd64`, `windows/amd64`, `windows/arm64`).
+
+#### macOS и Linux
+
+```sh
+# Пример для macOS Apple Silicon (для других платформ замените имя архива)
+mkdir -p "$HOME/.local/bin"
+curl -fsSL https://github.com/mcgr0g/agyc/releases/latest/download/agyc-darwin-arm64.tar.gz \
+  | tar -xz -C "$HOME/.local/bin" agyc
+"$HOME/.local/bin/agyc" --version
+```
+
+- При первом запуске с `install_symlink: true` (по умолчанию) `agyc` создаст дефолтный `config.yaml` в `~/.config/agyc/config.yaml` и, если вы положили бинарник в другой каталог, создаст ссылку `~/.local/bin/agyc`.
+- Если `~/.local/bin` ещё не в `PATH`, добавьте его в профиль оболочки или передавайте агрегаторам (например, T3 Code) полный путь к `~/.local/bin/agyc`.
+- На macOS при скачивании через браузер Gatekeeper может добавить quarantine-атрибут — при необходимости снимите его: `xattr -d com.apple.quarantine ~/.local/bin/agyc`.
+
+#### Windows (PowerShell)
+
+```powershell
+# Пример для x64 (для ARM64 используйте agyc-windows-arm64.zip)
+$binDir = Join-Path $env:LOCALAPPDATA "agyc\bin"
+New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+$zipPath = Join-Path $env:TEMP "agyc.zip"
+Invoke-WebRequest -Uri "https://github.com/mcgr0g/agyc/releases/latest/download/agyc-windows-amd64.zip" -OutFile $zipPath
+Expand-Archive -Path $zipPath -DestinationPath $binDir -Force
+Remove-Item $zipPath
+& (Join-Path $binDir "agyc.exe") --version
+```
+
+- При первом запуске создаётся `%APPDATA%\agyc\config.yaml`. Если запускаете из другого каталога, `agyc.exe` создаст ссылку `%LOCALAPPDATA%\agyc\bin\agyc.exe` (при наличии прав на симлинки или включённого режима разработчика).
+
+#### Проверка контрольной суммы (опционально)
+
+В каждом релизе публикуется `checksums.txt`:
+
+```sh
+sha256sum -c checksums.txt --ignore-missing
+```
+
+(На macOS используйте `shasum -a 256 -c checksums.txt --ignore-missing`.)
+
+### Сборка из исходников
+
+Требуется Go 1.26+:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o agyc ./cmd/agyc
+```
+
 ## Конфигурация (`config.yaml`)
 
 При первом запуске `agyc` создаёт `config.yaml` в пользовательском каталоге конфигурации. Основные параметры:

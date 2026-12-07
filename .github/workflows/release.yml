@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 ./...
+
+      - name: Build release archives
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/amd64 windows/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            stage="build/${GOOS}-${GOARCH}"
+            mkdir -p "$stage"
+
+            bin="agyc"
+            if [ "$GOOS" = "windows" ]; then
+              bin="agyc.exe"
+            fi
+
+            GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w" -o "${stage}/${bin}" ./cmd/agyc
+            cp LICENSE README.md "$stage/"
+
+            archive="agyc-${GOOS}-${GOARCH}"
+            if [ "$GOOS" = "windows" ]; then
+              (cd "$stage" && zip -q "../../dist/${archive}.zip" "$bin" LICENSE README.md)
+            else
+              tar -C "$stage" -czf "dist/${archive}.tar.gz" "$bin" LICENSE README.md
+            fi
+          done
+
+          (cd dist && sha256sum agyc-* > checksums.txt)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
