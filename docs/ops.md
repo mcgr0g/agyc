@@ -67,3 +67,35 @@ rm -rf ~/.local/share/agyc/backups/darwin-arm64/<версия>
   ```powershell
   [System.Uri]::EscapeDataString('SECRET')
   ```
+
+## Подключение по ACP
+
+В режиме ACP (`agyc acp`) `stdout` полностью принадлежит JSON-RPC потоку дочернего `agy` без PTY, а диагностика и сообщение об автосоздании `config.yaml` выводятся в `stderr` (или в `log_output`). Внешним агрегаторам нужно передавать **абсолютный путь** к `agyc` и аргумент `acp`, а также доверенный рабочий каталог.
+
+### T3 Code
+
+- В настройках ACP укажите **полный абсолютный путь** до пользовательского симлинка `agyc` (например, `/Users/<user>/.local/bin/agyc` на macOS или `/home/<user>/.local/bin/agyc` на Linux) и аргумент `acp`.
+- **Не используйте `~/`** (например, `~/.local/bin/agyc`): T3 Code запускает процесс напрямую без shell, поэтому тильда не раскрывается в домашний каталог и воспринимается как буквальное имя папки.
+
+### OMP (`omp.sh`)
+
+На текущий момент в апстриме [`can1357/oh-my-pi`](https://github.com/can1357/oh-my-pi) нет штатной и развиваемой интеграции `agy` по ACP:
+- Запрос на поддержку внешней нативной авторизации `agy` для `antigravity-cli` ([issue #19444](https://github.com/can1357/oh-my-pi/issues/19444)) закрыт.
+- Обсуждение перестройки интеграции на официальный `agy acp` ([discussion #17950](https://github.com/can1357/oh-my-pi/discussions/17950)) не получило развития.
+- Встроенный режим `omp acp` (и адаптер `omp-acp`) делает сам `omp` ACP-сервером для редакторов, а не ACP-клиентом для `agyc acp`.
+
+> Для устаревшего пути `antigravity-cli` путь к бинарнику задавался через `PI_AGY_PATH` в `~/.omp/agent/.env` (без раскрытия `~`, например `PI_AGY_PATH=/Users/<user>/.local/bin/agyc` или `%LOCALAPPDATA%\agyc\bin\agyc.exe` в `%USERPROFILE%\.omp\agent\.env`) с отдельным входом в TUI через `/login antigravity-cli`, однако этот механизм не решает сценарий с внешней нативной авторизацией `agy`.
+
+#### Варианты интеграции по ACP
+
+1. **Через систему расширений `omp` (`~/.omp/agent/extensions/` / `ExtensionAPI`)**:
+   - **Сторонний extension-провайдер** (`omp-antigravity-acp-provider` / `pi-antigravity-acp-provider` через `pi.registerProvider`): спавнит ACP-сервер и транслирует ходы через ACP + loopback MCP-мост. Требует адаптации пути запуска под `agyc`; кроме того, использование `agy acp` в качестве бэкенда моделей для стороннего harness (особенно с `oauth-personal`) остаётся спорной зоной с точки зрения ToS Google.
+   - **Собственное расширение как custom tool или slash-команда**: вместо имитации model-provider расширение запускает `agyc acp` по `stdio` (`initialize` → `session/new` → `session/prompt`) и возвращает итоговый ответ в контекст `omp`, не подменяя системный промпт и инструменты `agy`.
+   - **Локальный мост `ACP ↔ OpenAI-compatible HTTP`** через `~/.omp/agent/models.yml` (`api: "openai-completions"`): технически позволяет подключить `agyc acp` как локальный HTTP-провайдер, но требует трансляции tool calls и состояния сессий, а по ограничениям ToS аналогичен extension-провайдеру.
+
+2. **Альтернативные ACP-клиенты для `agyc acp` (без привязки к `omp.sh`)**:
+   - **Терминал и CLI:** **Toad** (`batrachianai/toad` — TUI-агрегатор и нативный ACP-клиент) и **acpx** (`acpx.sh` — headless CLI-клиент для ACP и скриптов).
+   - **IDE и десктопные клиенты:** **T3 Code**, **Zed**, **JetBrains IDEs**, плагины для **Neovim** и **Emacs** (`agent-shell`).
+
+3. **Совместная работа `omp` и `agy` под общим ACP-клиентом**:
+   - Вместо встраивания `agy` внутрь `omp` оба инструмента можно запускать как равноправные ACP-серверы (`omp acp` и `agyc acp`) в одном внешнем ACP-клиенте (например, в T3 Code, Toad или Zed).
