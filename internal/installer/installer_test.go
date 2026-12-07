@@ -221,3 +221,28 @@ func TestEnsureConcurrent(t *testing.T) {
 	checkLink(t, f.link, f.second)
 	checkNoStaging(t, f.bin)
 }
+
+func TestEnsureSelfAlreadyAtTarget(t *testing.T) {
+	f := newFixture(t)
+	must(t, os.Mkdir(f.bin, 0o700))
+	must(t, os.WriteFile(f.link, []byte("self-binary"), 0o700))
+
+	must(t, Ensure(f.bin, f.link))
+
+	info, err := os.Lstat(f.link)
+	must(t, err)
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("expected regular file to remain in place, got mode %v", info.Mode())
+	}
+	data, err := os.ReadFile(f.link)
+	must(t, err)
+	if string(data) != "self-binary" {
+		t.Fatalf("self binary content changed: %q", data)
+	}
+	for _, aux := range []string{recordName, lockName} {
+		if _, err := os.Lstat(filepath.Join(f.bin, aux)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected %s when self is already at target: %v", aux, err)
+		}
+	}
+	checkNoStaging(t, f.bin)
+}

@@ -200,7 +200,11 @@ func validSelf(self string) bool {
 
 func matches(path, self string, info os.FileInfo) bool {
 	if info.Mode()&os.ModeSymlink == 0 {
-		return false
+		if !info.Mode().IsRegular() {
+			return false
+		}
+		selfInfo, err := os.Lstat(self)
+		return err == nil && os.SameFile(info, selfInfo)
 	}
 	if target, err := os.Readlink(path); err == nil && target == self {
 		return true
